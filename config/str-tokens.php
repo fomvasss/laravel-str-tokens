@@ -3,18 +3,21 @@
 return [
 
     /* -----------------------------------------------------------------
+     |  Token syntax by default: 'brackets' ([type:field]) or 'mustache' ({{type.field}})
+     |  Per call: StrToken::syntax('mustache')->...->replace()
+     | -----------------------------------------------------------------
+     */
+    'syntax' => 'brackets',
+
+    /* -----------------------------------------------------------------
      |  Customize how your tokens are parsed
      | -----------------------------------------------------------------
      */
     // 'can_traverse_relations' => false,
-    // 'token_split_character' => '.',
-    // 'token_match_pattern' => '/
-    // \\{\\{
-    // ([^\\s\\{\\{\\}\\}\.]*)
-    // \.
-    // ([^\\{\\{\\}\\}]*)
-    // \\}\\}
-    // /x',
+
+    // Overrides for the 'brackets' syntax only
+    // 'token_split_character' => ':',
+    // 'token_match_pattern' => '/\[([^\s\[\]:]*):([^\[\]]*)\]/',
 
 
     /* -----------------------------------------------------------------

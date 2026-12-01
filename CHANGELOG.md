@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `{{type.field}}` token syntax alongside `[type:field]`, chosen per call: `StrToken::syntax('mustache')->setEntity($deal)->setText($text)->replace()`. Nested relations, `strToken*()` methods, formatters, `var`/`date`/`config` tokens and clearing of empty tokens work the same in both; whitespace inside the braces is ignored (`{{ deal.amount }}`). In `mustache` mode literal `[...]` text is left untouched, and vice versa
+- `syntax` config option — the default syntax, `brackets` unless changed; existing templates keep working as before
+- `StrToken::convertKey($key, $to)` and `StrToken::convertKeys($records, $to)` — convert a token key, or the `key` field of a token catalog (e.g. a model's `tokensList()`), between the two syntaxes
+
+### Changed
+- `token_match_pattern` and `token_split_character` now apply to the `brackets` syntax only
+
+### Fixed
+- A formatter suffix is now found using the configured `token_split_character` — with a custom separator (e.g. `.`) formatters were previously never applied
+
+## [2.8.1] - 2026-08-18
+
+### Added
+- `Y` date format: `[date:Y]` → `2026`
+
+### Changed
+- Default `date` format is now `Y.m.d` (was `d.m.Y`): `[date:date]` renders `2026.08.18` instead of `18.08.2026`. If you rely on the old output without a published config, publish it and set `'date' => 'd.m.Y'`
+
 ## [2.8.0] - 2026-08-17
 
 ### Changed

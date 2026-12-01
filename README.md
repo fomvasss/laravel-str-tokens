@@ -27,7 +27,7 @@ rules, and values that have nothing to do with a model at all (dates, config, ar
 - **Multiple entities** in one string via `setEntities(['user' => $user, 'order' => $order])`
 - Standalone token namespaces that don't need any model: `[var:...]`, `[date:...]`, `[config:...]`
 - **Access control**: per-model `strTokenWhitelist()` / `strTokenBlacklist()`, or a global `disable_model_tokens` / `disable_configs` config list — keep secrets like `password` or `api_token` out of reach even if a template author tries
-- Configurable token syntax (`token_split_character`, `token_match_pattern`) if `[type:field]` doesn't fit your project
+- **Two token syntaxes**, chosen per call: `[type:field]` (default) or `{{type.field}}` — same resolution rules for both, plus a key converter for token catalogs
 - Ships as a Facade (`StrToken`) and a container-resolvable class (`StrTokenGenerator`)
 
 ## Requirements
@@ -85,6 +85,53 @@ Today: 17.08.2026
 A token is `[type:name]`. `type` identifies *what* to resolve against (a model, or one of the built-in
 namespaces below); `name` is everything after the first `:` — it may contain further colons, which is how
 nested relations and formatters are expressed (`manager:email`, `name:uppercase`).
+
+### Syntaxes: `[type:field]` and `{{type.field}}`
+
+Two presets, one parsing and resolution engine:
+
+| Syntax | Token | Separator |
+|---|---|---|
+| `brackets` (default) | `[deal:responsible:name]` | `:` |
+| `mustache` | `{{deal.responsible.name}}` | `.` |
+
+Pick one per call with `syntax()`:
+
+```php
+StrToken::syntax('mustache')
+    ->setEntity($deal)
+    ->setText('Amount: {{ deal.amount }}, manager: {{deal.responsible.name.uppercase}}')
+    ->replace();
+```
+
+- Everything works the same in both: nested relations, `strToken*()` methods with extra segments
+  (`{{deal.cf.company}}` calls `strTokenCf($deal, 'cf', 'company')`), formatters as the last segment,
+  `var`/`date`/`config` tokens (`{{config.app.name}}`), clearing of empty tokens.
+- Whitespace inside the braces is ignored: `{{ deal.amount }}` is the same token as `{{deal.amount}}`.
+- Each syntax leaves the other one alone: in `mustache` mode, literal `[...]` text is never touched, and
+  vice versa.
+- `syntax()` returns a new generator instead of changing the shared one, so the next `StrToken::` call
+  in the same process (a queue worker, Octane) is back on the default syntax.
+
+The default syntax comes from `config('str-tokens.syntax')` and is `brackets`.
+
+#### Converting token keys
+
+Keep model token catalogs in one syntax and convert them for the other audience:
+
+```php
+StrToken::convertKey('[deal:number]', 'mustache');        // {{deal.number}}
+StrToken::convertKey('{{ deal.cf.company }}', 'brackets'); // [deal:cf:company]
+StrToken::convertKey('[config:app.name]', 'mustache');    // {{config.app.name}}
+
+// A list of records with a `key` field — other fields are left as-is
+StrToken::convertKeys(Deal::tokensList(), 'mustache');
+// [['key' => '{{deal.number}}', 'name' => 'Deal number'], ...]
+```
+
+For `config`, `var` and `date` tokens the name is moved over whole, so a dotted config path stays one
+key: `{{config.app.name}}` converts back to `[config:app.name]`, not `[config:app:name]`. A string
+that isn't a single token of the other syntax is returned unchanged.
 
 ### One entity: `setEntity()`
 
@@ -273,12 +320,13 @@ Everything below lives in `config/str-tokens.php` after publishing it; all keys 
 
 | Key | Default | Purpose |
 |---|---|---|
-| `token_split_character` | `:` | Separator inside a token name (`type:a:b:c`) |
-| `token_match_pattern` | `/\[([^\s\[\]:]*):([^\[\]]*)\]/x` | The whole token regex — override to use a different bracket style entirely |
+| `syntax` | `brackets` | Default syntax: `brackets` or `mustache`, see [Syntaxes](#syntaxes-typefield-and-typefield) |
+| `token_split_character` | `:` | `brackets` only: separator inside a token name (`type:a:b:c`) |
+| `token_match_pattern` | `/\[([^\s\[\]:]*):([^\[\]]*)\]/` | `brackets` only: the whole token regex |
 | `can_traverse_relations` | `true` | Set `false` to disable nested-relation resolution globally |
 | `disable_model_tokens` | `[]` | Glob patterns blocked on every model |
 | `disable_configs` | see file | Glob patterns blocked for `[config:...]` |
-| `date.formats` | `short`, `medium`, `long`, `time`, `date`, `my` | Named formats for `[date:name]`; add your own key/format pair |
+| `date.formats` | `short`, `medium`, `long`, `time`, `date`, `Y`, `my` | Named formats for `[date:name]`; add your own key/format pair |
 | `formatters` | `trim`, `uppercase`, `lowercase`, `clearHtml`, `urlLink` | See [Formatters](#formatters) |
 
 ## Use cases

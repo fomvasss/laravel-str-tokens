@@ -67,7 +67,78 @@ class TokenReplaceTest extends TestCase
             ->setText('[date:date]')
             ->replace();
 
-        $this->assertSame('15.01.2026', $result);
+        $this->assertSame('2026.01.15', $result);
+    }
+
+    public function test_date_custom_format_and_raw(): void
+    {
+        config(['str-tokens.date.formats.dm' => 'd/m']);
+
+        $date = Carbon::create(2026, 1, 15, 10, 30);
+
+        $this->assertSame('15/01', $this->tokens()->setDate($date)->setText('[date:dm]')->replace());
+        $this->assertSame((string) $date, $this->tokens()->setDate($date)->setText('[date:raw]')->replace());
+    }
+
+    public function test_config_tokens_respect_disable_configs(): void
+    {
+        config(['app.name' => 'Acme', 'services.secret' => 'top']);
+
+        $result = $this->tokens()->setText('[config:app.name] [config:services.secret] [config:app]')->replace();
+
+        // services.* заблоковано дефолтним disable_configs, app — масив (non-scalar)
+        $this->assertSame('Acme  ', $result);
+    }
+
+    public function test_entity_type_is_snake_case_of_class_basename(): void
+    {
+        $order = Order::create(['title' => 'Order #1']);
+
+        $result = $this->tokens()->setText('[order:title] [user:name]')->setEntity($order)->replace();
+
+        $this->assertSame('Order #1 ', $result);
+    }
+
+    public function test_setEntities_with_nested_relation_and_formatter(): void
+    {
+        $user = User::create(['name' => 'John']);
+        $order = Order::create(['title' => 'Order #1', 'user_id' => $user->id]);
+
+        $result = $this->tokens()
+            ->setText('[deal:assignedUser:name:uppercase] / [deal:title:lowercase]')
+            ->setEntities(['deal' => $order])
+            ->replace();
+
+        $this->assertSame('JOHN / order #1', $result);
+    }
+
+    public function test_mustache_like_text_is_untouched_by_default(): void
+    {
+        $order = Order::create(['title' => 'Order #1']);
+
+        $result = $this->tokens()->setText('{{order.title}} [order:title]')->setEntity($order)->replace();
+
+        $this->assertSame('{{order.title}} Order #1', $result);
+    }
+
+    // Перевизначення синтаксису через конфіг (приклад закоментований у config/str-tokens.php)
+    // — хтось міг його увімкнути, тож поведінка має лишитися
+    public function test_custom_pattern_and_split_character_from_config(): void
+    {
+        config([
+            'str-tokens.token_split_character' => '.',
+            'str-tokens.token_match_pattern' => '/\\{\\{([^\\s\\{\\}\\.]*)\\.([^\\{\\}]*)\\}\\}/x',
+        ]);
+
+        $user = User::create(['name' => 'John']);
+        $order = Order::create(['title' => 'Order #1', 'user_id' => $user->id]);
+
+        $result = $this->tokens()
+            ->setText('{{order.title}} / {{order.assignedUser.name}} / {{order.total.EUR}} / [order:title]')
+            ->setEntity($order)
+            ->replace();
+
+        $this->assertSame('Order #1 / John / Order #1 (EUR) / [order:title]', $result);
     }
 
     public function test_unresolved_token_is_cleared_by_default(): void

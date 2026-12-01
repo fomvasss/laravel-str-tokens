@@ -12,6 +12,11 @@ use InvalidArgumentException;
 
 class StrTokenGenerator
 {
+    public const SYNTAXES = ['brackets', 'mustache'];
+
+    // Типи, чиє ім'я — цілий ключ (config-шлях, ім'я змінної чи формату), а не сегменти через роздільник
+    protected const WHOLE_NAME_TYPES = ['config', 'var', 'date'];
+
     /** @var \Illuminate\Foundation\Application The Laravel application instance. */
     protected $app;
 
@@ -39,6 +44,8 @@ class StrTokenGenerator
 
     protected bool $clearEmptyTokens = true;
 
+    protected string $syntax;
+
     /**
      * StrTokenGenerator constructor.
      */
@@ -50,6 +57,53 @@ class StrTokenGenerator
         $this->app = $app;
 
         $this->config = $this->app['config'];
+
+        $this->syntax = $this->ensureValidSyntax($this->config->get('str-tokens.syntax', 'brackets'));
+    }
+
+    // Новий екземпляр, а не зміна поточного: генератор — singleton, і режим інакше
+    // лишався б для наступних викликів у тому самому процесі (queue-воркер, Octane)
+    public function syntax(string $syntax): self
+    {
+        $generator = new static($this->app);
+        $generator->syntax = $this->ensureValidSyntax($syntax);
+
+        return $generator;
+    }
+
+    public function convertKey(string $key, string $to): string
+    {
+        $this->ensureValidSyntax($to);
+
+        foreach (array_diff(self::SYNTAXES, [$to]) as $from) {
+            $definition = $this->syntaxDefinition($from);
+
+            if (!preg_match($definition['pattern'], $key, $matches) || $matches[0] !== $key) {
+                continue;
+            }
+
+            [, $type, $name] = $matches;
+            $target = $this->syntaxDefinition($to);
+
+            if (!in_array($type, self::WHOLE_NAME_TYPES, true)) {
+                $name = implode($target['delimiter'], explode($definition['delimiter'], $name));
+            }
+
+            return $target['open'] . $type . $target['delimiter'] . $name . $target['close'];
+        }
+
+        return $key;
+    }
+
+    public function convertKeys(array $records, string $to): array
+    {
+        return array_map(function ($record) use ($to) {
+            if (is_array($record) && isset($record['key']) && is_string($record['key'])) {
+                $record['key'] = $this->convertKey($record['key'], $to);
+            }
+
+            return $record;
+        }, $records);
     }
 
     /**
@@ -155,7 +209,7 @@ class StrTokenGenerator
      */
     public function replace(): string
     {
-        $groupTokens = $this->tokenScan($this->text);
+        [$groupTokens, $aliases] = $this->tokenScan($this->text);
         $replacements = [];
 
         foreach ($groupTokens as $key => $attributes) {
@@ -189,6 +243,12 @@ class StrTokenGenerator
             }
         }
 
+        foreach ($aliases as $alias => $original) {
+            if (array_key_exists($original, $replacements)) {
+                $replacements[$alias] = $replacements[$original];
+            }
+        }
+
         $attributes = array_keys($replacements);
         // Значення може бути non-scalar (JSON-cast колонка -> array, або Model, якщо
         // can_traverse_relations=false і токен усе одно вказує на ім'я relation-методу) —
@@ -212,34 +272,29 @@ class StrTokenGenerator
      * https://api.drupal.org/api/drupal/includes%21token.inc/function/token_scan/7.x
      * preg_match_all('/\[([^\]:]*):([^\]]*)\]/', $tokenStr, $matches);
      *
-     * @param $text
-     * @return array
+     * @return array{0: array<string, array<string, string>>, 1: array<string, string>}
      */
     private function tokenScan(string $text): array
     {
-
-        // Matches tokens with the following pattern: [$type:$name]
-        // $type and $name may not contain  [ ] characters.
-        // $type may not contain : or whitespace characters, but $name may.
-        preg_match_all($this->config->get('str-tokens.token_match_pattern','/
-            \\[             # [ - pattern start
-            ([^\\s\\[\\]:]*)  # match $type not containing whitespace : [ or ]
-            :              # : - separator
-            ([^\\[\\]]*)     # match $name not containing [ or ]
-            \\]             # ] - pattern end
-            /x'), $text, $matches);
+        preg_match_all($this->syntaxDefinition()['pattern'], $text, $matches);
         $types = $matches[1];
         $tokens = $matches[2];
 
         // Iterate through the matches, building an associative array containing
         // $tokens grouped by $types, pointing to the version of the token found in
         // the source text. For example, $results['node']['title'] = '[node:title]';
+        // Різні записи того самого токена ({{deal.amount}} і {{ deal.amount }}) — один
+        // ключ у групі, решта отримують те саме значення через $aliases
         $results = [];
+        $aliases = [];
         for ($i = 0; $i < count($tokens); $i++) {
-            $results[$types[$i]][$tokens[$i]] = $matches[0][$i];
+            $original = $results[$types[$i]][$tokens[$i]] ??= $matches[0][$i];
+            if ($original !== $matches[0][$i]) {
+                $aliases[$matches[0][$i]] = $original;
+            }
         }
 
-        return $results;
+        return [$results, $aliases];
     }
 
     /**
@@ -256,7 +311,7 @@ class StrTokenGenerator
             method_exists($eloquentModel, 'strTokenBlacklist') ? $eloquentModel->strTokenBlacklist() : []
         );
         $whitelist = method_exists($eloquentModel, 'strTokenWhitelist') ? $eloquentModel->strTokenWhitelist() : false;
-        $delim = $this->config->get('str-tokens.token_split_character', ':');
+        $delim = $this->syntaxDefinition()['delimiter'];
         $canTraverseRelations = $this->config->get('str-tokens.can_traverse_relations', true);
 
         foreach ($tokens as $key => $original) {
@@ -277,7 +332,7 @@ class StrTokenGenerator
                 $value = $eloquentModel->{$function};
 
                 if ($value instanceof Model) {
-                    $tm = new static();
+                    $tm = $this->syntax($this->syntax);
 
                     // matchAnyKey: $newOriginal тут завжди рівно один токен (напр. "[lastChannel:name]"),
                     // вирізаний із $key ($function === "lastChannel") — а не назва класу $value ("Channel").
@@ -285,7 +340,7 @@ class StrTokenGenerator
                     // так, як клас, на який він вказує
                     $replacements[$original] = $tm->setText($newOriginal)->setEntity($value, true)->replace();
                 } elseif ($value instanceof Collection && ($firstRelatedEntity = $value->first())) {
-                    $tm = new static();
+                    $tm = $this->syntax($this->syntax);
 
                     $replacements[$original] = $tm->setText($newOriginal)->setEntity($firstRelatedEntity, true)->replace();
                 } else {
@@ -311,14 +366,13 @@ class StrTokenGenerator
                 $replacements[$original] = ($value instanceof Model || $value instanceof Collection) ? '' : $value;
             }
 
-            // Формат — рівно один формате: [type:field:formatterName] ("All formatters added
-            // after last symbol :" в README). Порівняння точне ($tail === $formatterKey), не
+            // Формат — рівно один формате, останній сегмент через роздільник режиму:
+            // [type:field:formatterName] / {{type.field.formatterName}}. Порівняння точне, не
             // Str::contains — інакше формате міг спрацювати на полі, чия назва просто МІСТИТЬ
-            // ім'я формате підрядком (напр. поле "fullname" і formatter "name": "fullname"
-            // містить "name" підрядком), або кілька схожих формате спрацьовували б одночасно
-            $tail = strrchr($key, ':');
-            if ($tail !== false) {
-                $tail = substr($tail, 1);
+            // ім'я формате підрядком (напр. поле "fullname" і formatter "name")
+            $segments = explode($delim, $key);
+            if (count($segments) > 1) {
+                $tail = end($segments);
                 $formatterFunc = $this->config->get("str-tokens.formatters.{$tail}");
                 if ($formatterFunc !== null) {
                     $replacements[$original] = $this->callFormatter($formatterFunc, $replacements[$original]);
@@ -417,6 +471,40 @@ class StrTokenGenerator
         }
 
         return $replacements;
+    }
+
+    /**
+     * @return array{pattern: string, delimiter: string, open: string, close: string}
+     */
+    protected function syntaxDefinition(?string $syntax = null): array
+    {
+        if (($syntax ?? $this->syntax) === 'mustache') {
+            // Пробіли всередині дужок не входять ні в тип, ні в ім'я: {{ deal.amount }} = {{deal.amount}}
+            return [
+                'pattern' => '/\{\{\s*([^\s{}.]+)\.([^{}]*?)\s*\}\}/',
+                'delimiter' => '.',
+                'open' => '{{',
+                'close' => '}}',
+            ];
+        }
+
+        // Matches tokens with the following pattern: [$type:$name]
+        // $type may not contain : [ ] or whitespace characters, $name may not contain [ ]
+        return [
+            'pattern' => $this->config->get('str-tokens.token_match_pattern', '/\[([^\s\[\]:]*):([^\[\]]*)\]/'),
+            'delimiter' => $this->config->get('str-tokens.token_split_character', ':'),
+            'open' => '[',
+            'close' => ']',
+        ];
+    }
+
+    protected function ensureValidSyntax(string $syntax): string
+    {
+        if (!in_array($syntax, self::SYNTAXES, true)) {
+            throw new InvalidArgumentException("StrToken syntax [$syntax] not supported. Available: " . implode(', ', self::SYNTAXES));
+        }
+
+        return $syntax;
     }
 
     /**

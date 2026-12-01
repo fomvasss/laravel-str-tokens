@@ -62,6 +62,12 @@ class Order extends Model
         return "{$order->title} ({$currency})";
     }
 
+    // Кілька сегментів після імені методу: [order:cf:company] -> strTokenCf($order, 'cf', 'company')
+    public function strTokenCf(self $order, string $key, ?string $field = null): string
+    {
+        return "cf-{$field}";
+    }
+
     public function strTokenWhitelist(): array
     {
         return static::$tokenWhitelist;
