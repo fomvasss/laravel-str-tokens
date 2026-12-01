@@ -110,6 +110,41 @@ class FiltersTest extends TestCase
         $this->assertSame('ORDER #1', $result);
     }
 
+    // Помилка в аргументах фільтра — з шаблону, не з коду: значення без цього фільтра, виняток у лог
+    public function test_filter_with_bad_arguments_is_skipped_and_reported(): void
+    {
+        config(['str-tokens.formatters.rnd' => 'round']);
+
+        $reported = [];
+        $this->app->make(\Illuminate\Contracts\Debug\ExceptionHandler::class)
+            ->reportable(function (\Throwable $e) use (&$reported) {
+                $reported[] = get_class($e);
+
+                return false;
+            });
+
+        $order = Order::create(['title' => ' Order #1 ']);
+
+        $result = $this->mustache()
+            ->setEntity($order)
+            ->setVar('price', '12.345')
+            ->setText('{{ order.title | trim: a, b, c | uppercase }}|{{ var.price | rnd: 2 }}')
+            ->replace();
+
+        $this->assertSame(' ORDER #1 |12.345', $result);
+        $this->assertSame([\ArgumentCountError::class, \TypeError::class], $reported);
+    }
+
+    // Помилка в конфігу — від розробника, має падати
+    public function test_misconfigured_formatter_still_throws_in_filters(): void
+    {
+        config(['str-tokens.formatters.broken' => 'Not\\A\\Real\\Class']);
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->mustache()->setVar('x', 'a')->setText('{{ var.x | broken }}')->replace();
+    }
+
     public function test_filter_on_an_unresolved_token(): void
     {
         $result = $this->mustache()->setText('A{{ foo.bar | uppercase }}B')->replace();

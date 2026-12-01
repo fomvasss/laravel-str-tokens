@@ -286,8 +286,16 @@ class StrTokenGenerator
             // Фільтри ({{ deal.title | e }}) — один раз, до готового значення, для будь-якого типу токена
             foreach ($filters[$original] ?? [] as [$name, $args]) {
                 $formatter = $this->config->get("str-tokens.formatters.{$name}");
-                if ($formatter !== null) {
+                if ($formatter === null) {
+                    continue;
+                }
+
+                // Аргументи фільтра пише автор шаблону (зайві для вбудованої функції, не того типу
+                // під strict_types) — така помилка не має валити весь текст: у лог, значення без фільтра
+                try {
                     $value = $this->callFormatter($formatter, $value, $args);
+                } catch (\ArgumentCountError|\TypeError $e) {
+                    report($e);
                 }
             }
 

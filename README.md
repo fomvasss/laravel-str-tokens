@@ -140,7 +140,10 @@ The default syntax comes from `config('str-tokens.syntax')` and is `brackets`.
 - Quote an argument that contains a comma: `"a, b"` or `'a, b'`. Quotes an HTML editor turned into `&quot;`
   or typographic `“…”` are understood too.
 - Filters run once on the resolved value, whatever the token type and however deep the relation.
-- An unknown filter name is skipped, so a typo in a template doesn't break the whole text.
+- An unknown filter name is skipped, so a typo in a template doesn't break the whole text. The same goes
+  for arguments a filter can't take (too many for a built-in PHP function, or the wrong type): that filter
+  is skipped and the error goes to `report()`, so it shows up in your logs. A misconfigured `formatters`
+  entry still throws.
 - The same path with different filters in one text is fine: `{{deal.title}}` and `{{ deal.title | e }}`
   each get their own result.
 
