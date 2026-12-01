@@ -27,7 +27,7 @@ rules, and values that have nothing to do with a model at all (dates, config, ar
 - **Multiple entities** in one string via `setEntities(['user' => $user, 'order' => $order])`
 - Standalone token namespaces that don't need any model: `[var:...]`, `[date:...]`, `[config:...]`
 - **Access control**: per-model `strTokenWhitelist()` / `strTokenBlacklist()`, or a global `disable_model_tokens` / `disable_configs` config list — keep secrets like `password` or `api_token` out of reach even if a template author tries
-- **Two token syntaxes**, chosen per call: `[type:field]` (default) or `{{type.field}}` — same resolution rules for both, plus a key converter for token catalogs
+- **Two token syntaxes**: `[type:field]` (default) or `{{type.field}}` (recommended for new projects) — same resolution rules for both, `{{ }}` adds [filter chains](#filters-in-mustache), plus a key converter for token catalogs
 - Ships as a Facade (`StrToken`) and a container-resolvable class (`StrTokenGenerator`)
 
 ## Requirements
@@ -48,6 +48,21 @@ php artisan vendor:publish --provider="Fomvasss\LaravelStrTokens\ServiceProvider
 ```
 
 This creates `config/str-tokens.php`.
+
+**New project? Use the `{{type.field}}` syntax.** It is the familiar one for anyone who has written email or
+CRM templates, it doesn't clash with Markdown links or `[...]` placeholders in text, and it supports
+[filter chains](#filters-in-mustache) (`{{ deal.title | e | uppercase }}`). A config file with just this key
+is enough — the rest is merged from the package defaults:
+
+```php
+// config/str-tokens.php
+return [
+    'syntax' => 'mustache',
+];
+```
+
+The default stays `[type:field]` in 2.x so existing projects keep working; examples below use it unless
+stated otherwise.
 
 ## Quick example
 
@@ -119,7 +134,7 @@ StrToken::syntax('mustache')
 - `syntax()` returns a new generator instead of changing the shared one, so the next `StrToken::` call
   in the same process (a queue worker, Octane) is back on the default syntax.
 
-The default syntax comes from `config('str-tokens.syntax')` and is `brackets`.
+The default syntax comes from `config('str-tokens.syntax')` and is `brackets`; `mustache` is recommended for new projects.
 
 #### Filters in `mustache`
 
