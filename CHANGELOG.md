@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `{{type.field}}` token syntax alongside `[type:field]`, chosen per call: `StrToken::syntax('mustache')->setEntity($deal)->setText($text)->replace()`. Nested relations, `strToken*()` methods, formatters, `var`/`date`/`config` tokens and clearing of empty tokens work the same in both; whitespace inside the braces is ignored (`{{ deal.amount }}`). In `mustache` mode literal `[...]` text is left untouched, and vice versa
 - `syntax` config option — the default syntax, `brackets` unless changed; existing templates keep working as before
+- `e` formatter — HTML-escapes the value: `[deal:title:e]`. If you published the config, add `'e' => 'e'` to your `formatters` to use it
 - `StrToken::convertKey($key, $to)` and `StrToken::convertKeys($records, $to)` — convert a token key, or the `key` field of a token catalog (e.g. a model's `tokensList()`), between the two syntaxes
 
 ### Changed

@@ -49,6 +49,20 @@ class FormattersTest extends TestCase
         $this->assertSame('John', $result);
     }
 
+    public function test_e_formatter_escapes_html(): void
+    {
+        $user = User::create(['name' => '<b>A & B</b>']);
+        $order = Order::create(['title' => 'Order #1', 'user_id' => $user->id]);
+
+        $direct = $this->tokens()->setText('[user:name:e]')->setEntity($user)->replace();
+        $nested = $this->tokens()->setText('[order:assignedUser:name:e]')->setEntity($order)->replace();
+        $mustache = $this->tokens()->syntax('mustache')->setText('{{ order.assignedUser.name.e }}')->setEntity($order)->replace();
+
+        $this->assertSame('&lt;b&gt;A &amp; B&lt;/b&gt;', $direct);
+        $this->assertSame($direct, $nested);
+        $this->assertSame($direct, $mustache);
+    }
+
     public function test_urlLink_formatter(): void
     {
         $user = User::create(['email' => 'john@example.com']);

@@ -61,6 +61,7 @@ return [
      */
     'formatters' => [
         'trim' => 'trim', // You can use any PHP function as formatter
+        'e' => 'e', // HTML-escape the value (Laravel's e() helper)
         'uppercase' => \Fomvasss\LaravelStrTokens\Formatters\UppercaseFormatter::class,
         'lowercase' => \Fomvasss\LaravelStrTokens\Formatters\LowercaseFormatter::class,
         'urlLink' => \Fomvasss\LaravelStrTokens\Formatters\UrlLinkFormatter::class,

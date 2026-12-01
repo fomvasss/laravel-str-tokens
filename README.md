@@ -23,7 +23,7 @@ rules, and values that have nothing to do with a model at all (dates, config, ar
 - `[type:field]` token resolution against **any Eloquent model** — no base class, no interface required
 - **Nested relations**: `[order:manager:email]` walks the `manager()` relation and resolves `email` on the result, to any depth
 - **Custom tokens** per model via `strToken*()` methods — full control, optional extra arguments (`[chat:message:100]`)
-- **Formatters**: `[user:name:uppercase]` post-processes the resolved value; ships with `uppercase`, `lowercase`, `trim`, `clearHtml`, `urlLink`, plus your own
+- **Formatters**: `[user:name:uppercase]` post-processes the resolved value; ships with `uppercase`, `lowercase`, `trim`, `e`, `clearHtml`, `urlLink`, plus your own
 - **Multiple entities** in one string via `setEntities(['user' => $user, 'order' => $order])`
 - Standalone token namespaces that don't need any model: `[var:...]`, `[date:...]`, `[config:...]`
 - **Access control**: per-model `strTokenWhitelist()` / `strTokenBlacklist()`, or a global `disable_model_tokens` / `disable_configs` config list — keep secrets like `password` or `api_token` out of reach even if a template author tries
@@ -82,7 +82,7 @@ Today: 17.08.2026
 
 ### Token syntax
 
-A token is `[type:name]`. `type` identifies *what* to resolve against (a model, or one of the built-in
+A token is `[type:name]` (or `{{type.name}}`, see [Syntaxes](#syntaxes-typefield-and-typefield)). `type` identifies *what* to resolve against (a model, or one of the built-in
 namespaces below); `name` is everything after the first `:` — it may contain further colons, which is how
 nested relations and formatters are expressed (`manager:email`, `name:uppercase`).
 
@@ -108,6 +108,10 @@ StrToken::syntax('mustache')
   (`{{deal.cf.company}}` calls `strTokenCf($deal, 'cf', 'company')`), formatters as the last segment,
   `var`/`date`/`config` tokens (`{{config.app.name}}`), clearing of empty tokens.
 - Whitespace inside the braces is ignored: `{{ deal.amount }}` is the same token as `{{deal.amount}}`.
+- In `mustache` the dot is the separator, so an argument can't contain one: `{{deal.total.1.5}}` is split into
+  `1` and `5`, while `[deal:total:1.5]` passes `1.5`. `convertKey()` can't carry such a key over either.
+  Pass decimals in another form (`15` with a scale your `strToken*()` method knows) or keep that token in
+  `brackets`.
 - Each syntax leaves the other one alone: in `mustache` mode, literal `[...]` text is never touched, and
   vice versa.
 - `syntax()` returns a new generator instead of changing the shared one, so the next `StrToken::` call
@@ -247,6 +251,7 @@ Append `:formatterName` as the *last* segment of a token to post-process its res
 '[user:name:uppercase]'          // "JOHN"
 '[user:email:lowercase]'
 '[user:bio:clearHtml]'           // strip_tags()
+'[user:name:e]'                  // HTML-escaped: "A &amp; B"
 '[user:website:urlLink]'         // wraps into <a href="...">...</a>, value is HTML-escaped
 ```
 
@@ -255,10 +260,20 @@ Built-in formatters (`config('str-tokens.formatters')`):
 | Key | Effect |
 |---|---|
 | `trim` | PHP's `trim()` |
+| `e` | Laravel's `e()` — HTML-escapes the value |
 | `uppercase` | `mb_strtoupper()` |
 | `lowercase` | `mb_strtolower()` |
 | `clearHtml` | `strip_tags()` |
 | `urlLink` | Wraps the (HTML-escaped) value in `<a href='...'>...</a>` |
+
+Values are inserted as-is, without HTML escaping. When the template is HTML and the values come from
+users (a client's name, a deal title), add `:e` to model tokens (`[deal:title:e]`) — otherwise `<` or `&`
+in a value breaks the markup or injects HTML. Formatters apply to model tokens only: `[var:...]`,
+`[date:...]` and `[config:...]` take the whole name as the key, so escape values before `setVar()` /
+`setVars()` (e.g. with `e()`).
+
+> The `formatters` list in a **published** config replaces the package's one entirely, so a formatter added
+> to the package later (like `e`) is not available until you add it to your `config/str-tokens.php`.
 
 Register your own — a formatter is any callable, an invokable class with a `handle(?string $value): string`
 method, or a global function name:
