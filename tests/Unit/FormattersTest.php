@@ -157,9 +157,12 @@ class FormattersTest extends TestCase
         $user = User::create(['name' => 'John']);
         $order = Order::create(['title' => 'Order #1', 'user_id' => $user->id]);
 
-        // тут formatter "name" точно збігається з tail "name" — має спрацювати
-        $result = $this->tokens()->setText('[order:assignedUser:name]')->setEntity($order)->replace();
+        // Форматер — лише сегмент після поля: у [order:assignedUser:name] "name" — поле
+        // пов'язаної моделі, а в [order:assignedUser:name:name] друге "name" — форматер
+        $field = $this->tokens()->setText('[order:assignedUser:name]')->setEntity($order)->replace();
+        $formatted = $this->tokens()->setText('[order:assignedUser:name:name]')->setEntity($order)->replace();
 
-        $this->assertSame('OOPS-John', $result);
+        $this->assertSame('John', $field);
+        $this->assertSame('OOPS-John', $formatted);
     }
 }

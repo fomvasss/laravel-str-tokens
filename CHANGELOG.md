@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `token_match_pattern` and `token_split_character` now apply to the `brackets` syntax only
 
 ### Fixed
+- A formatter on a nested relation token (e.g. `[order:manager:email:urlLink]`) is now applied once — previously it ran twice, producing a link inside a link. The same way a related model's field that shares its name with a formatter (`[order:manager:name]` with a formatter called `name`) is no longer formatted — like `[user:name]` at the top level, a formatter only applies as a segment after the field
+- A token through an empty `hasMany`/`belongsToMany` relation now resolves to an empty string instead of `[]`
 - `[date:*]` tokens without `setDate()` now always use the current time — previously the time of the first such call stuck for every later call in the same process (e.g. all notifications handled by a queue worker until it restarted)
 - A formatter suffix is now found using the configured `token_split_character` — with a custom separator (e.g. `.`) formatters were previously never applied
 

@@ -331,6 +331,8 @@ class StrTokenGenerator
                 $newOriginal = str_replace($type.$delim, '', $original);
                 $value = $eloquentModel->{$function};
 
+                // Вкладений генератор отримує токен разом із суфіксом форматера і сам його застосовує —
+                // тому continue: повторний виклик форматера нижче дав би подвійне екранування чи <a> в <a>
                 if ($value instanceof Model) {
                     $tm = $this->syntax($this->syntax);
 
@@ -339,19 +341,22 @@ class StrTokenGenerator
                     // Матчити по назві класу тут безглуздо, бо relation-метод майже завжди зветься не
                     // так, як клас, на який він вказує
                     $replacements[$original] = $tm->setText($newOriginal)->setEntity($value, true)->replace();
-                } elseif ($value instanceof Collection && ($firstRelatedEntity = $value->first())) {
-                    $tm = $this->syntax($this->syntax);
-
-                    $replacements[$original] = $tm->setText($newOriginal)->setEntity($firstRelatedEntity, true)->replace();
-                } else {
-                    // $function exists as a method but isn't actually a relation returning a Model/Collection —
-                    // typically a Laravel 9+ attribute accessor (protected function name(): Attribute) sharing
-                    // its method name with the token key, which method_exists() can't tell apart from a real
-                    // relation method. Fall back to the plain-value read below instead of silently dropping
-                    // the token (previously: neither branch matched, $replacements[$original] was never set,
-                    // and the token quietly resolved to '' via clearEmptyTokens).
-                    $replacements[$original] = $value;
+                    continue;
                 }
+
+                if ($value instanceof Collection) {
+                    $firstRelatedEntity = $value->first();
+                    $replacements[$original] = $firstRelatedEntity instanceof Model
+                        ? $this->syntax($this->syntax)->setText($newOriginal)->setEntity($firstRelatedEntity, true)->replace()
+                        : '';
+                    continue;
+                }
+
+                // $function exists as a method but isn't actually a relation returning a Model/Collection —
+                // typically a Laravel 9+ attribute accessor (protected function name(): Attribute) sharing
+                // its method name with the token key, which method_exists() can't tell apart from a real
+                // relation method. Fall back to the plain value instead of silently dropping the token
+                $replacements[$original] = $value;
             // Is field model
             } else {
                 // TODO: make and check available model fields

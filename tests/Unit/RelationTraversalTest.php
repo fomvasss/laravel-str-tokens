@@ -81,6 +81,34 @@ class RelationTraversalTest extends TestCase
         $this->assertSame('Order #1 [active]', $result);
     }
 
+    // Регресія: порожня Collection-relation падала в accessor-fallback і друкувалась як "[]"
+    public function test_empty_hasMany_relation_resolves_to_empty_string(): void
+    {
+        $order = Order::create(['title' => 'Order #1']);
+
+        $result = $this->tokens()->setText('Comment: [order:comments:body]')->setEntity($order)->replace();
+
+        $this->assertSame('Comment: ', $result);
+    }
+
+    // Регресія: форматер на вкладеному токені застосовувався двічі — вкладеним генератором
+    // і ще раз зовнішнім: <a> всередині <a>, подвійне екранування
+    public function test_formatter_on_nested_relation_is_applied_once(): void
+    {
+        config(['str-tokens.formatters.wrap' => fn ($v) => "<{$v}>"]);
+
+        $user = User::create(['name' => 'John', 'email' => 'john@example.com']);
+        $order = Order::create(['title' => 'Order #1', 'user_id' => $user->id]);
+        Comment::create(['order_id' => $order->id, 'body' => 'First']);
+
+        $result = $this->tokens()
+            ->setText('[order:assignedUser:name:wrap] [order:comments:body:wrap] [order:assignedUser:email:urlLink]')
+            ->setEntity($order)
+            ->replace();
+
+        $this->assertSame("<John> <First> <a href='john@example.com'>john@example.com</a>", $result);
+    }
+
     // Регресія: з can_traverse_relations=false токен, що все одно називає relation, не падає
     // в "field"-гілку впритул до Eloquent-моделі — Model має власний __toString() (toJson()),
     // тому без guard'а результат був би повним JSON-дампом моделі, а не порожнім рядком
