@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-01
+
 ### Added
 - `{{type.field}}` token syntax alongside `[type:field]`, chosen per call: `StrToken::syntax('mustache')->setEntity($deal)->setText($text)->replace()`. Nested relations, `strToken*()` methods, `var`/`date`/`config` tokens and clearing of empty tokens work the same in both; whitespace inside the braces is ignored (`{{ deal.amount }}`). In `mustache` mode literal `[...]` text is left untouched, and vice versa
 - Filters in the `mustache` syntax: `{{ deal.title | e | uppercase }}`, `{{ deal.description | limit: 100, "…" }}` — a chain of `formatters` entries after `|`, with arguments after `:`, applied once to the resolved value of any token type (model, `var`, `date`, `config`). A formatter now receives filter arguments as extra parameters after the value. An unknown filter, or arguments a filter can't accept, skip that filter instead of failing the whole text (the latter is passed to `report()`)
