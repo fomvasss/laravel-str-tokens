@@ -82,7 +82,7 @@ class SyntaxTest extends TestCase
 
         $this->both(
             '[deal:title:uppercase] / [deal:assignedUser:name:uppercase] / [deal:id:trim]',
-            '{{deal.title.uppercase}} / {{deal.assignedUser.name.uppercase}} / {{deal.id.trim}}',
+            '{{deal.title | uppercase}} / {{deal.assignedUser.name|uppercase}} / {{ deal.id | trim }}',
             fn ($g) => $g->setEntities(['deal' => $order]),
             "ORDER #1 / JOHN / {$order->id}"
         );
@@ -110,7 +110,7 @@ class SyntaxTest extends TestCase
         $result = $this->tokens()->syntax('mustache')
             ->setEntities(['deal' => $order])
             ->setVar('name', 'Ann')
-            ->setText('{{deal.title}}|{{ deal.title }}|{{  deal.assignedUser.name.uppercase  }}|{{ var.name }}')
+            ->setText('{{deal.title}}|{{ deal.title }}|{{  deal.assignedUser.name  |  uppercase  }}|{{ var.name }}')
             ->replace();
 
         $this->assertSame('Order #1|Order #1|JOHN|Ann', $result);
@@ -135,7 +135,7 @@ class SyntaxTest extends TestCase
         $order = Order::create(['title' => 'Order #1', 'user_id' => $user->id]);
 
         $brackets = $this->tokens()->setEntity($order)->setText('<order|assignedUser|name|uppercase>')->replace();
-        $mustache = $this->tokens()->syntax('mustache')->setEntity($order)->setText('{{order.assignedUser.name.uppercase}}')->replace();
+        $mustache = $this->tokens()->syntax('mustache')->setEntity($order)->setText('{{order.assignedUser.name | uppercase}}')->replace();
 
         $this->assertSame('JOHN', $brackets);
         $this->assertSame('JOHN', $mustache);
@@ -177,7 +177,17 @@ class SyntaxTest extends TestCase
         $this->assertSame('{{deal.number}}', $g->convertKey('[deal:number]', 'mustache'));
         $this->assertSame('[deal:number]', $g->convertKey('{{deal.number}}', 'brackets'));
         $this->assertSame('{{deal.cf.company}}', $g->convertKey('[deal:cf:company]', 'mustache'));
-        $this->assertSame('[deal:responsible:name:uppercase]', $g->convertKey('{{ deal.responsible.name.uppercase }}', 'brackets'));
+        $this->assertSame('[deal:responsible:name]', $g->convertKey('{{ deal.responsible.name }}', 'brackets'));
+
+        // Один форматер без аргументів переноситься в обидва боки
+        $this->assertSame('{{deal.responsible.name | uppercase}}', $g->convertKey('[deal:responsible:name:uppercase]', 'mustache'));
+        $this->assertSame('[deal:responsible:name:uppercase]', $g->convertKey('{{ deal.responsible.name|uppercase }}', 'brackets'));
+        $this->assertSame('{{deal.total.EUR}}', $g->convertKey('[deal:total:EUR]', 'mustache'));
+
+        // Не виразити в brackets — без змін
+        $this->assertSame('{{deal.title | e | uppercase}}', $g->convertKey('{{deal.title | e | uppercase}}', 'brackets'));
+        $this->assertSame('{{deal.title | limit: 10}}', $g->convertKey('{{deal.title | limit: 10}}', 'brackets'));
+        $this->assertSame('{{var.name | e}}', $g->convertKey('{{var.name | e}}', 'brackets'));
 
         // config/var/date — ім'я переноситься цілим, крапка в config-шляху не роздільник
         $this->assertSame('[config:app.name]', $g->convertKey('{{config.app.name}}', 'brackets'));

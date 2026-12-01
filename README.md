@@ -100,18 +100,20 @@ Pick one per call with `syntax()`:
 ```php
 StrToken::syntax('mustache')
     ->setEntity($deal)
-    ->setText('Amount: {{ deal.amount }}, manager: {{deal.responsible.name.uppercase}}')
+    ->setText('Amount: {{ deal.amount }}, manager: {{ deal.responsible.name | e | uppercase }}')
     ->replace();
 ```
 
-- Everything works the same in both: nested relations, `strToken*()` methods with extra segments
-  (`{{deal.cf.company}}` calls `strTokenCf($deal, 'cf', 'company')`), formatters as the last segment,
-  `var`/`date`/`config` tokens (`{{config.app.name}}`), clearing of empty tokens.
+- Both resolve the same way: nested relations, `strToken*()` methods with extra segments
+  (`{{deal.cf.company}}` calls `strTokenCf($deal, 'cf', 'company')`), `var`/`date`/`config` tokens
+  (`{{config.app.name}}`), clearing of empty tokens.
+- Formatters differ: `brackets` takes one as the last segment (`[deal:title:uppercase]`), `mustache` takes
+  a chain of [filters](#filters-in-mustache) after `|` (`{{ deal.title | e | uppercase }}`). In `mustache` a
+  trailing `.uppercase` is just another path segment, not a formatter.
 - Whitespace inside the braces is ignored: `{{ deal.amount }}` is the same token as `{{deal.amount}}`.
-- In `mustache` the dot is the separator, so an argument can't contain one: `{{deal.total.1.5}}` is split into
-  `1` and `5`, while `[deal:total:1.5]` passes `1.5`. `convertKey()` can't carry such a key over either.
-  Pass decimals in another form (`15` with a scale your `strToken*()` method knows) or keep that token in
-  `brackets`.
+- In `mustache` the dot separates path segments, so a `strToken*()` argument can't contain one:
+  `{{deal.total.1.5}}` passes `1` and `5`, while `[deal:total:1.5]` passes `1.5`. Filter arguments have no
+  such limit (`{{ deal.total | round: 1.5 }}`).
 - Each syntax leaves the other one alone: in `mustache` mode, literal `[...]` text is never touched, and
   vice versa.
 - `syntax()` returns a new generator instead of changing the shared one, so the next `StrToken::` call
@@ -119,14 +121,38 @@ StrToken::syntax('mustache')
 
 The default syntax comes from `config('str-tokens.syntax')` and is `brackets`.
 
+#### Filters in `mustache`
+
+```text
+{{ path | filter | filter: arg1, arg2 }}
+```
+
+```php
+'{{ deal.title | e }}' // HTML-escaped
+'{{ deal.responsible.name | trim | uppercase }}' // applied left to right
+'{{ var.clientName | e }}' // works on var, date and config tokens too
+'{{ deal.description | limit: 100, "…" }}' // arguments after ":", comma-separated
+```
+
+- A filter is any entry of the [`formatters`](#formatters) config; its arguments are passed after the value:
+  `'limit' => fn (?string $v, $length = '100', $end = '...') => Str::limit((string) $v, (int) $length, $end)`.
+  Arguments always arrive as strings.
+- Quote an argument that contains a comma: `"a, b"` or `'a, b'`. Quotes an HTML editor turned into `&quot;`
+  or typographic `“…”` are understood too.
+- Filters run once on the resolved value, whatever the token type and however deep the relation.
+- An unknown filter name is skipped, so a typo in a template doesn't break the whole text.
+- The same path with different filters in one text is fine: `{{deal.title}}` and `{{ deal.title | e }}`
+  each get their own result.
+
 #### Converting token keys
 
 Keep model token catalogs in one syntax and convert them for the other audience:
 
 ```php
-StrToken::convertKey('[deal:number]', 'mustache');        // {{deal.number}}
+StrToken::convertKey('[deal:number]', 'mustache'); // {{deal.number}}
 StrToken::convertKey('{{ deal.cf.company }}', 'brackets'); // [deal:cf:company]
-StrToken::convertKey('[config:app.name]', 'mustache');    // {{config.app.name}}
+StrToken::convertKey('[config:app.name]', 'mustache'); // {{config.app.name}}
+StrToken::convertKey('[deal:title:e]', 'mustache'); // {{deal.title | e}}
 
 // A list of records with a `key` field — other fields are left as-is
 StrToken::convertKeys(Deal::tokensList(), 'mustache');
@@ -134,8 +160,10 @@ StrToken::convertKeys(Deal::tokensList(), 'mustache');
 ```
 
 For `config`, `var` and `date` tokens the name is moved over whole, so a dotted config path stays one
-key: `{{config.app.name}}` converts back to `[config:app.name]`, not `[config:app:name]`. A string
-that isn't a single token of the other syntax is returned unchanged.
+key: `{{config.app.name}}` converts back to `[config:app.name]`, not `[config:app:name]`. A single
+formatter without arguments carries over both ways (`[deal:title:e]` ↔ `{{deal.title | e}}`). A key
+`brackets` can't express — several filters, filter arguments, a filter on `var`/`date`/`config` — is
+returned unchanged, as is a string that isn't a single token of the other syntax.
 
 ### One entity: `setEntity()`
 
@@ -248,11 +276,11 @@ Arguments always arrive as strings (they come from exploding the raw token text)
 Append `:formatterName` as the *last* segment of a token to post-process its resolved value:
 
 ```php
-'[user:name:uppercase]'          // "JOHN"
+'[user:name:uppercase]' // "JOHN"
 '[user:email:lowercase]'
-'[user:bio:clearHtml]'           // strip_tags()
-'[user:name:e]'                  // HTML-escaped: "A &amp; B"
-'[user:website:urlLink]'         // wraps into <a href="...">...</a>, value is HTML-escaped
+'[user:bio:clearHtml]' // strip_tags()
+'[user:name:e]' // HTML-escaped: "A &amp; B"
+'[user:website:urlLink]' // wraps into <a href="...">...</a>, value is HTML-escaped
 ```
 
 Built-in formatters (`config('str-tokens.formatters')`):
@@ -267,10 +295,12 @@ Built-in formatters (`config('str-tokens.formatters')`):
 | `urlLink` | Wraps the (HTML-escaped) value in `<a href='...'>...</a>` |
 
 Values are inserted as-is, without HTML escaping. When the template is HTML and the values come from
-users (a client's name, a deal title), add `:e` to model tokens (`[deal:title:e]`) — otherwise `<` or `&`
-in a value breaks the markup or injects HTML. Formatters apply to model tokens only: `[var:...]`,
-`[date:...]` and `[config:...]` take the whole name as the key, so escape values before `setVar()` /
-`setVars()` (e.g. with `e()`).
+users (a client's name, a deal title), escape them — otherwise `<` or `&` in a value breaks the markup or
+injects HTML:
+
+- `mustache`: `{{ deal.title | e }}`, `{{ var.clientName | e }}` — works for every token type.
+- `brackets`: `[deal:title:e]` — model tokens only; `[var:...]`, `[date:...]` and `[config:...]` take the
+  whole name as the key, so escape those values before `setVar()` / `setVars()` (e.g. with `e()`).
 
 > The `formatters` list in a **published** config replaces the package's one entirely, so a formatter added
 > to the package later (like `e`) is not available until you add it to your `config/str-tokens.php`.
@@ -290,10 +320,9 @@ method, or a global function name:
 '[order:total:money]'
 ```
 
-**Only one formatter per token** — `[user:name:uppercase:trim]` does not chain both; the *last* segment
-after the final `:` is looked up as-is. If you need to combine several transforms, write one custom
-`strToken*()` method that does both (see the `[chat:lastMessage:100]` example above) rather than trying to
-stack formatters.
+**Only one formatter per `brackets` token** — `[user:name:uppercase:trim]` does not chain both; the *last*
+segment after the final `:` is looked up as-is. To combine several transforms, use the `mustache` syntax
+with a [filter chain](#filters-in-mustache), or write one custom `strToken*()` method that does both.
 
 ## Restricting what's exposed
 
@@ -342,7 +371,7 @@ Everything below lives in `config/str-tokens.php` after publishing it; all keys 
 | `disable_model_tokens` | `[]` | Glob patterns blocked on every model |
 | `disable_configs` | see file | Glob patterns blocked for `[config:...]` |
 | `date.formats` | `short`, `medium`, `long`, `time`, `date`, `Y`, `my` | Named formats for `[date:name]`; add your own key/format pair |
-| `formatters` | `trim`, `uppercase`, `lowercase`, `clearHtml`, `urlLink` | See [Formatters](#formatters) |
+| `formatters` | `trim`, `e`, `uppercase`, `lowercase`, `clearHtml`, `urlLink` | See [Formatters](#formatters) |
 
 ## Use cases
 

@@ -56,7 +56,7 @@ class FormattersTest extends TestCase
 
         $direct = $this->tokens()->setText('[user:name:e]')->setEntity($user)->replace();
         $nested = $this->tokens()->setText('[order:assignedUser:name:e]')->setEntity($order)->replace();
-        $mustache = $this->tokens()->syntax('mustache')->setText('{{ order.assignedUser.name.e }}')->setEntity($order)->replace();
+        $mustache = $this->tokens()->syntax('mustache')->setText('{{ order.assignedUser.name | e }}')->setEntity($order)->replace();
 
         $this->assertSame('&lt;b&gt;A &amp; B&lt;/b&gt;', $direct);
         $this->assertSame($direct, $nested);
