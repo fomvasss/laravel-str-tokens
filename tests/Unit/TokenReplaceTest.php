@@ -70,6 +70,32 @@ class TokenReplaceTest extends TestCase
         $this->assertSame('2026.01.15', $result);
     }
 
+    // Регресія: генератор — singleton, і now() без setDate() записувався в його стан —
+    // queue-воркер показував час першого виклику в усіх наступних
+    public function test_date_without_setDate_is_not_frozen_between_calls(): void
+    {
+        $generator = $this->tokens();
+
+        Carbon::setTestNow(Carbon::create(2026, 1, 15));
+        $first = $generator->setText('[date:date]')->replace();
+
+        Carbon::setTestNow(Carbon::create(2026, 2, 20));
+        $second = $generator->setText('[date:date]')->replace();
+
+        Carbon::setTestNow();
+
+        $this->assertSame('2026.01.15', $first);
+        $this->assertSame('2026.02.20', $second);
+    }
+
+    public function test_setDate_still_applies_to_every_call(): void
+    {
+        $generator = $this->tokens()->setDate(Carbon::create(2026, 1, 15));
+
+        $this->assertSame('2026.01.15', $generator->setText('[date:date]')->replace());
+        $this->assertSame('2026', $generator->setText('[date:Y]')->replace());
+    }
+
     public function test_date_custom_format_and_raw(): void
     {
         config(['str-tokens.date.formats.dm' => 'd/m']);

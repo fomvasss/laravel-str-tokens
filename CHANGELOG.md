@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `token_match_pattern` and `token_split_character` now apply to the `brackets` syntax only
 
 ### Fixed
+- `[date:*]` tokens without `setDate()` now always use the current time — previously the time of the first such call stuck for every later call in the same process (e.g. all notifications handled by a queue worker until it restarted)
 - A formatter suffix is now found using the configured `token_split_character` — with a custom separator (e.g. `.`) formatters were previously never applied
 
 ## [2.8.1] - 2026-08-18

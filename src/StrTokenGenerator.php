@@ -458,15 +458,17 @@ class StrTokenGenerator
      */
     protected function dateTokens(array $tokens):array
     {
-        $this->date = $this->date ?: Carbon::now();
+        // now() — локально, не в $this->date: генератор — singleton, і записаний час
+        // лишався б для всіх наступних викликів у процесі (queue-воркер)
+        $date = $this->date ?: Carbon::now();
         $replacements = [];
 
         foreach ($tokens as $name => $original) {
             if ($name === 'raw') {
-                $replacements[$original] = $this->date;
+                $replacements[$original] = $date;
             } else {
                 $format = $this->config->get('str-tokens.date.formats.'.$name, 'D, m/d/Y - H:i');
-                $replacements[$original] = $this->date->format($format);
+                $replacements[$original] = $date->format($format);
             }
         }
 
