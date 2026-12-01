@@ -3,20 +3,23 @@
 return [
 
     /* -----------------------------------------------------------------
+     |  Token syntax by default: 'brackets' ([type:field]) or 'mustache' ({{type.field}})
+     |  Per call: StrToken::syntax('mustache')->...->replace()
+     | -----------------------------------------------------------------
+     */
+    'syntax' => 'brackets',
+
+    /* -----------------------------------------------------------------
      |  Customize how your tokens are parsed
      | -----------------------------------------------------------------
      */
     // 'can_traverse_relations' => false,
-    // 'token_split_character' => '.',
-    // 'token_match_pattern' => '/
-    // \\{\\{
-    // ([^\\s\\{\\{\\}\\}\.]*)
-    // \.
-    // ([^\\{\\{\\}\\}]*)
-    // \\}\\}
-    // /x',
-    
-    
+
+    // Overrides for the 'brackets' syntax only
+    // 'token_split_character' => ':',
+    // 'token_match_pattern' => '/\[([^\s\[\]:]*):([^\[\]]*)\]/',
+
+
     /* -----------------------------------------------------------------
      |  Date formats in tokens
      | -----------------------------------------------------------------
@@ -27,7 +30,8 @@ return [
             'medium' => 'D, m/d/Y - H:i',
             'long' => 'l, F j, Y - H:i',
             'time' => 'H:i:s',
-            'date' => 'd.m.Y',
+            'date' => 'Y.m.d',
+            'Y' => 'Y',
             'my' => 'm/y', // You can make own date format name: [date:my]
         ],
     ],
@@ -57,6 +61,7 @@ return [
      */
     'formatters' => [
         'trim' => 'trim', // You can use any PHP function as formatter
+        'e' => 'e', // HTML-escape the value (Laravel's e() helper)
         'uppercase' => \Fomvasss\LaravelStrTokens\Formatters\UppercaseFormatter::class,
         'lowercase' => \Fomvasss\LaravelStrTokens\Formatters\LowercaseFormatter::class,
         'urlLink' => \Fomvasss\LaravelStrTokens\Formatters\UrlLinkFormatter::class,

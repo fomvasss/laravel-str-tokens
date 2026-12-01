@@ -17,6 +17,7 @@ class Order extends Model
 
     protected $casts = [
         'extra' => 'array',
+        'priority' => OrderPriority::class,
     ];
 
     // Мутуються тестами для strTokenWhitelist()/strTokenBlacklist(), скидаються в tearDown()
@@ -60,6 +61,12 @@ class Order extends Model
     public function strTokenTotal(self $order, string $key, string $currency = 'USD'): string
     {
         return "{$order->title} ({$currency})";
+    }
+
+    // Кілька сегментів після імені методу: [order:cf:company] -> strTokenCf($order, 'cf', 'company')
+    public function strTokenCf(self $order, string $key, ?string $field = null): string
+    {
+        return "cf-{$field}";
     }
 
     public function strTokenWhitelist(): array

@@ -73,6 +73,7 @@ abstract class TestCase extends OrchestraTestCase
             $table->id();
             $table->string('title')->nullable();
             $table->string('status')->default('active');
+            $table->string('priority')->nullable();
             $table->foreignId('user_id')->nullable();
             $table->foreignId('last_channel_id')->nullable();
             $table->json('extra')->nullable();

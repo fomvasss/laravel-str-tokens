@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-01
+
+### Added
+- `{{type.field}}` token syntax alongside `[type:field]`, chosen per call: `StrToken::syntax('mustache')->setEntity($deal)->setText($text)->replace()`. Nested relations, `strToken*()` methods, `var`/`date`/`config` tokens and clearing of empty tokens work the same in both; whitespace inside the braces is ignored (`{{ deal.amount }}`). In `mustache` mode literal `[...]` text is left untouched, and vice versa
+- Filters in the `mustache` syntax: `{{ deal.title | e | uppercase }}`, `{{ deal.description | limit: 100, "…" }}` — a chain of `formatters` entries after `|`, with arguments after `:`, applied once to the resolved value of any token type (model, `var`, `date`, `config`). A formatter now receives filter arguments as extra parameters after the value. An unknown filter, or arguments a filter can't accept, skip that filter instead of failing the whole text (the latter is passed to `report()`)
+- `syntax` config option — the default syntax, `brackets` unless changed; existing templates keep working as before
+- `e` formatter — HTML-escapes the value: `[deal:title:e]`. If you published the config, add `'e' => 'e'` to your `formatters` to use it
+- `StrToken::convertKey($key, $to)` and `StrToken::convertKeys($records, $to)` — convert a token key, or the `key` field of a token catalog (e.g. a model's `tokensList()`), between the two syntaxes. A single formatter without arguments carries over (`[deal:title:e]` ↔ `{{deal.title | e}}`); a key that can't be expressed in the target syntax is returned unchanged
+
+### Changed
+- `token_match_pattern` and `token_split_character` now apply to the `brackets` syntax only
+
+### Fixed
+- A formatter on a nested relation token (e.g. `[order:manager:email:urlLink]`) is now applied once — previously it ran twice, producing a link inside a link. The same way a related model's field that shares its name with a formatter (`[order:manager:name]` with a formatter called `name`) is no longer formatted — like `[user:name]` at the top level, a formatter only applies as a segment after the field
+- Enum values (an enum-cast model attribute, or an enum passed to `setVar()`) now resolve to the backed value, or the case name for a pure enum — previously they resolved to an empty string, and a formatter on them (`[order:status:uppercase]`) threw a `TypeError`
+- A token through an empty `hasMany`/`belongsToMany` relation now resolves to an empty string instead of `[]`
+- `[date:*]` tokens without `setDate()` now always use the current time — previously the time of the first such call stuck for every later call in the same process (e.g. all notifications handled by a queue worker until it restarted)
+- A formatter suffix is now found using the configured `token_split_character` — with a custom separator (e.g. `.`) formatters were previously never applied
+
+## [2.8.1] - 2026-08-18
+
+### Added
+- `Y` date format: `[date:Y]` → `2026`
+
+### Changed
+- Default `date` format is now `Y.m.d` (was `d.m.Y`): `[date:date]` renders `2026.08.18` instead of `18.08.2026`. If you rely on the old output without a published config, publish it and set `'date' => 'd.m.Y'`
+
 ## [2.8.0] - 2026-08-17
 
 ### Changed
