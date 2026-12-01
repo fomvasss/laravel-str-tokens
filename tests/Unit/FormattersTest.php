@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Fomvasss\LaravelStrTokens\Tests\Unit;
 
 use Fomvasss\LaravelStrTokens\Tests\Fixtures\Order;
+use Fomvasss\LaravelStrTokens\Tests\Fixtures\OrderPriority;
 use Fomvasss\LaravelStrTokens\Tests\Fixtures\User;
+use Fomvasss\LaravelStrTokens\Tests\Fixtures\Weekday;
 use Fomvasss\LaravelStrTokens\Tests\TestCase;
 use InvalidArgumentException;
 
@@ -119,6 +121,21 @@ class FormattersTest extends TestCase
         $result = $this->tokens()->setText('Extra: [order:extra]')->setEntity($order)->replace();
 
         $this->assertSame('Extra: ', $result);
+    }
+
+    // Регресія: enum-каст колонки не скалярний — очищався в '', а форматер ловив TypeError
+    public function test_enum_values_resolve_to_their_value(): void
+    {
+        $user = User::create(['name' => 'John']);
+        $order = Order::create(['title' => 'Order #1', 'priority' => OrderPriority::High, 'user_id' => $user->id]);
+
+        $result = $this->tokens()
+            ->setEntity($order)
+            ->setVars(['day' => Weekday::Monday, 'prio' => OrderPriority::Low])
+            ->setText('[order:priority] [order:priority:uppercase] [var:day] [var:prio]')
+            ->replace();
+
+        $this->assertSame('high HIGH Monday low', $result);
     }
 
     public function test_custom_closure_formatter(): void

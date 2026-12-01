@@ -356,7 +356,7 @@ class StrTokenGenerator
                 // typically a Laravel 9+ attribute accessor (protected function name(): Attribute) sharing
                 // its method name with the token key, which method_exists() can't tell apart from a real
                 // relation method. Fall back to the plain value instead of silently dropping the token
-                $replacements[$original] = $value;
+                $replacements[$original] = $this->enumToScalar($value);
             // Is field model
             } else {
                 // TODO: make and check available model fields
@@ -368,7 +368,7 @@ class StrTokenGenerator
                 // (Eloquent сам резолвить relation через магічний __get незалежно від прапорця) —
                 // без guard'а Model/Collection просочується у фінальний replace() і серіалізується
                 // в JSON через Model::__toString(), замість очікуваного порожнього рядка
-                $replacements[$original] = ($value instanceof Model || $value instanceof Collection) ? '' : $value;
+                $replacements[$original] = ($value instanceof Model || $value instanceof Collection) ? '' : $this->enumToScalar($value);
             }
 
             // Формат — рівно один формате, останній сегмент через роздільник режиму:
@@ -450,7 +450,7 @@ class StrTokenGenerator
         $replacements = [];
 
         foreach ($tokens as $name => $original) {
-            $res = $this->vars[$name] ?? '';
+            $res = $this->enumToScalar($this->vars[$name] ?? '');
             $replacements[$original] = is_scalar($res) ? $res : '';
         }
 
@@ -503,6 +503,16 @@ class StrTokenGenerator
             'open' => '[',
             'close' => ']',
         ];
+    }
+
+    // Enum-каст колонки (status тощо) — без цього значення не скалярне й очищалось би в ''
+    protected function enumToScalar(mixed $value): mixed
+    {
+        if ($value instanceof \BackedEnum) {
+            return $value->value;
+        }
+
+        return $value instanceof \UnitEnum ? $value->name : $value;
     }
 
     protected function ensureValidSyntax(string $syntax): string

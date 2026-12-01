@@ -17,6 +17,7 @@ class Order extends Model
 
     protected $casts = [
         'extra' => 'array',
+        'priority' => OrderPriority::class,
     ];
 
     // Мутуються тестами для strTokenWhitelist()/strTokenBlacklist(), скидаються в tearDown()
