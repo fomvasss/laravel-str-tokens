@@ -145,6 +145,27 @@ class FiltersTest extends TestCase
         $this->mustache()->setVar('x', 'a')->setText('{{ var.x | broken }}')->replace();
     }
 
+    public function test_default_replaces_only_an_empty_value(): void
+    {
+        $result = $this->mustache()
+            ->setVars(['empty' => '', 'spaces' => '  ', 'zero' => '0', 'set' => 'May 5'])
+            ->setText('{{ var.empty | default: "not set" }}|{{ var.spaces | default: "not set" }}|{{ var.zero | default: "-" }}|{{ var.set | default: "not set" }}|{{ var.empty | default }}')
+            ->replace();
+
+        $this->assertSame('not set|not set|0|May 5|', $result);
+    }
+
+    public function test_default_on_an_empty_model_field_and_in_a_chain(): void
+    {
+        $order = Order::create(['title' => '']);
+
+        $result = $this->mustache()->setEntity($order)->setText('{{ order.title | trim | default: "untitled" | uppercase }}')->replace();
+        $brackets = $this->tokens()->setEntity($order)->setText('[order:title:default]')->replace();
+
+        $this->assertSame('UNTITLED', $result);
+        $this->assertSame('', $brackets);
+    }
+
     public function test_filter_on_an_unresolved_token(): void
     {
         $result = $this->mustache()->setText('A{{ foo.bar | uppercase }}B')->replace();

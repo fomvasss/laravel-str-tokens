@@ -66,5 +66,6 @@ return [
         'lowercase' => \Fomvasss\LaravelStrTokens\Formatters\LowercaseFormatter::class,
         'urlLink' => \Fomvasss\LaravelStrTokens\Formatters\UrlLinkFormatter::class,
         'clearHtml' => \Fomvasss\LaravelStrTokens\Formatters\ClearHtmlFormatter::class,
+        'default' => \Fomvasss\LaravelStrTokens\Formatters\DefaultFormatter::class, // {{ deal.dueAt | default: "not set" }}
     ],
 ];

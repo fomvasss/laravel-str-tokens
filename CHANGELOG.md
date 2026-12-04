@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `default` formatter — replaces an empty value (`null`, `''`, whitespace only) with its argument: `{{ deal.dueAt | default: "not set" }}`; `"0"` is kept. If you published the config with your own `formatters`, add `'default' => \Fomvasss\LaravelStrTokens\Formatters\DefaultFormatter::class` to use it
+
 ## [2.9.0] - 2026-12-01
 
 ### Added

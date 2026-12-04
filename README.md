@@ -23,7 +23,7 @@ rules, and values that have nothing to do with a model at all (dates, config, ar
 - `[type:field]` token resolution against **any Eloquent model** — no base class, no interface required
 - **Nested relations**: `[order:manager:email]` walks the `manager()` relation and resolves `email` on the result, to any depth
 - **Custom tokens** per model via `strToken*()` methods — full control, optional extra arguments (`[chat:message:100]`)
-- **Formatters**: `[user:name:uppercase]` post-processes the resolved value; ships with `uppercase`, `lowercase`, `trim`, `e`, `clearHtml`, `urlLink`, plus your own
+- **Formatters**: `[user:name:uppercase]` post-processes the resolved value; ships with `uppercase`, `lowercase`, `trim`, `e`, `clearHtml`, `urlLink`, `default`, plus your own
 - **Multiple entities** in one string via `setEntities(['user' => $user, 'order' => $order])`
 - Standalone token namespaces that don't need any model: `[var:...]`, `[date:...]`, `[config:...]`
 - **Access control**: per-model `strTokenWhitelist()` / `strTokenBlacklist()`, or a global `disable_model_tokens` / `disable_configs` config list — keep secrets like `password` or `api_token` out of reach even if a template author tries
@@ -311,6 +311,7 @@ Built-in formatters (`config('str-tokens.formatters')`):
 | `lowercase` | `mb_strtolower()` |
 | `clearHtml` | `strip_tags()` |
 | `urlLink` | Wraps the (HTML-escaped) value in `<a href='...'>...</a>` |
+| `default` | Replaces an empty value (`null`, `''`, whitespace only) with its argument: `{{ deal.dueAt \| default: "not set" }}`. `"0"` is kept. Useful in `mustache` only — `brackets` can't pass the argument |
 
 Values are inserted as-is, without HTML escaping. When the template is HTML and the values come from
 users (a client's name, a deal title), escape them — otherwise `<` or `&` in a value breaks the markup or
@@ -389,7 +390,7 @@ Everything below lives in `config/str-tokens.php` after publishing it; all keys 
 | `disable_model_tokens` | `[]` | Glob patterns blocked on every model |
 | `disable_configs` | see file | Glob patterns blocked for `[config:...]` |
 | `date.formats` | `short`, `medium`, `long`, `time`, `date`, `Y`, `my` | Named formats for `[date:name]`; add your own key/format pair |
-| `formatters` | `trim`, `e`, `uppercase`, `lowercase`, `clearHtml`, `urlLink` | See [Formatters](#formatters) |
+| `formatters` | `trim`, `e`, `uppercase`, `lowercase`, `clearHtml`, `urlLink`, `default` | See [Formatters](#formatters) |
 
 ## Use cases
 
